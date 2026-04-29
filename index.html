@@ -1,0 +1,89 @@
+// 3. 데이터 가공 및 플롯 업데이트 함수
+        function updatePlot() {
+            const currentOrder = Array.from(listEl.children).map(li => li.getAttribute('data-id'));
+            const orderedData = currentOrder.map(id => rawData.find(item => item.id === id));
+
+            // 공(마커)을 위한 배열
+            const px = [], py = [], pz = [], texts = [], colors = [], sizes = [];
+            // 부드러운 선(궤적)을 위한 배열
+            const lineX = [], lineY = [], lineZ = [];
+
+            orderedData.forEach((d, index) => {
+                let safeX = d.x;
+                if(safeX >= 9.99) safeX = 9.99;
+                if(safeX <= 0.01) safeX = 0.01;
+
+                let zVal = d.y * Math.tan((Math.PI / 10) * (5 - safeX));
+                
+                px.push(d.x);
+                py.push(d.y);
+                pz.push(zVal);
+                texts.push(d.text + `<br>X: ${d.x}, Y: ${d.y}, Z: ${zVal.toFixed(2)}`);
+
+                if (d.x === 2 && (d.y === 7 || d.y === 9)) {
+                    colors.push('#8B0000'); sizes.push(15);
+                } else if (d.x === 10) {
+                    colors.push('#FFFFFF'); sizes.push(20);
+                } else if (d.x === 5) {
+                    colors.push('#555555'); sizes.push(10);
+                } else {
+                    colors.push('#00FFFF'); sizes.push(8);
+                }
+
+                // [핵심] 다음 문장이 있다면, 두 문장 사이를 100단계로 쪼개서 부드러운 곡선 생성
+                if (index < orderedData.length - 1) {
+                    let nextD = orderedData[index + 1];
+                    let steps = 100; // 해상도 (숫자가 클수록 부드러워짐)
+                    for (let i = 0; i <= steps; i++) {
+                        let t = i / steps;
+                        let curX = d.x + t * (nextD.x - d.x);
+                        let curY = d.y + t * (nextD.y - d.y);
+                        
+                        let safeCurX = curX;
+                        if(safeCurX >= 9.99) safeCurX = 9.99;
+                        if(safeCurX <= 0.01) safeCurX = 0.01;
+
+                        let curZ = curY * Math.tan((Math.PI / 10) * (5 - safeCurX));
+                        
+                        // 무한대로 뻗어 화면이 깨지는 것을 막기 위해 시각적 한계치 설정
+                        if(curZ > 40) curZ = null; 
+                        if(curZ < -40) curZ = null;
+
+                        lineX.push(curX);
+                        lineY.push(curY);
+                        lineZ.push(curZ);
+                    }
+                }
+            });
+
+            // 공을 그리는 트레이스
+            const markerTrace = {
+                x: px, y: py, z: pz,
+                text: texts, hoverinfo: 'text',
+                mode: 'markers',
+                marker: { size: sizes, color: colors, symbol: 'circle', line: { color: 'rgba(255, 255, 255, 0.5)', width: 1 }, opacity: 0.9 },
+                type: 'scatter3d', name: '문장 (Nodes)'
+            };
+
+            // 부드러운 곡선 궤적을 그리는 트레이스
+            const lineTrace = {
+                x: lineX, y: lineY, z: lineZ,
+                mode: 'lines',
+                line: { color: 'rgba(255, 255, 255, 0.4)', width: 2 },
+                type: 'scatter3d', hoverinfo: 'none', name: '논리적 궤적'
+            };
+
+            const layout = {
+                paper_bgcolor: '#111111', plot_bgcolor: '#111111',
+                margin: { l: 0, r: 0, b: 0, t: 0 },
+                showlegend: false,
+                scene: {
+                    xaxis: { title: 'X (일탈도)', range: [0, 10], gridcolor: '#333' },
+                    yaxis: { title: 'Y (질감 밀도)', range: [0, 10], gridcolor: '#333' },
+                    zaxis: { title: 'Z (참신함/에너지)', range: [-30, 30], gridcolor: '#333' },
+                    camera: { eye: { x: 1.8, y: 1.8, z: 0.8 } }
+                }
+            };
+
+            Plotly.react('tester', [markerTrace, lineTrace], layout);
+        }
